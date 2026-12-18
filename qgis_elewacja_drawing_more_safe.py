@@ -21,6 +21,85 @@ from qgis.utils import iface
 SCRIPTS_PATH = os.path.dirname(os.path.abspath(__file__))
 
 
+MIN_SZEROKOSC = 2.0  # [m] — pomiar poniżej progu = brak pomiaru
+CSV_NAGLOWEK = ["ID_BUDYNKU", "szer_elew_front"]
+
+
+def czytaj_csv_pomiarow(path):
+    """
+    Czyta budynki_szer_elew_front.csv odpornie na plik przerobiony w LibreOffice/Excelu
+    (BOM, separator ';', przecinek dziesiętny, spacje/wielkość liter w nagłówku).
+    Zwraca (lista (ID_BUDYNKU, szerokość lub None), czy_plik_niestandardowy).
+    """
+    if not os.path.exists(path) or os.stat(path).st_size == 0:
+        return [], False
+    with open(path, 'r', encoding='utf-8-sig', newline='') as f:
+        tekst = f.read()
+    with open(path, 'rb') as f:
+        ma_bom = f.read(3) == b'\xef\xbb\xbf'
+    pierwsza = tekst.splitlines()[0] if tekst.splitlines() else ""
+    separator = ';' if pierwsza.count(';') > pierwsza.count(',') else ','
+    reader = csv.reader(tekst.splitlines(), delimiter=separator)
+    naglowek = [h.strip().strip('"').lower() for h in next(reader, [])]
+    try:
+        i_id = naglowek.index('id_budynku')
+        i_sz = naglowek.index('szer_elew_front')
+    except ValueError:
+        print(f"❌ CSV {os.path.basename(path)}: brak kolumn ID_BUDYNKU / szer_elew_front "
+              f"(nagłówek: {naglowek}) — pomiary NIE zostaną wczytane")
+        return [], True
+    wiersze = []
+    przecinek_dziesietny = False
+    for row in reader:
+        if len(row) <= max(i_id, i_sz):
+            continue
+        bid = row[i_id].strip()
+        if not bid:
+            continue
+        txt = row[i_sz].strip()
+        if ',' in txt:
+            przecinek_dziesietny = True
+            txt = txt.replace(',', '.')
+        try:
+            szer = float(txt)
+        except ValueError:
+            szer = None
+        wiersze.append((bid, szer))
+    niestandardowy = (ma_bom or separator != ',' or przecinek_dziesietny
+                      or naglowek != [h.lower() for h in CSV_NAGLOWEK])
+    return wiersze, niestandardowy
+
+
+def normalizuj_csv_pomiarow(path):
+    """Jeśli CSV ma niestandardowy format, przepisuje go do formatu skryptu (kopia .bak)."""
+    wiersze, niestandardowy = czytaj_csv_pomiarow(path)
+    if not niestandardowy:
+        return
+    import shutil
+    if not wiersze:
+        # nagłówek nierozpoznany - nie dopisujemy do takiego pliku, odkładamy go na bok
+        kopia = path + ".nierozpoznany.bak"
+        shutil.move(path, kopia)
+        print(f"⚠️ Nie rozpoznano formatu {os.path.basename(path)} — odłożono jako "
+              f"{os.path.basename(kopia)}, pomiary zaczynają się od nowa")
+        try:
+            iface.messageBar().pushWarning(
+                "Szerokości elewacji",
+                f"Nie rozpoznano formatu {os.path.basename(path)} – plik odłożono jako "
+                f"{os.path.basename(kopia)}.")
+        except Exception:
+            pass  # nosec B110 - komunikat pomocniczy
+        return
+    shutil.copy2(path, path + ".bak")
+    with open(path, 'w', encoding='utf-8', newline='') as f:
+        w = csv.writer(f)
+        w.writerow(CSV_NAGLOWEK)
+        for bid, szer in wiersze:
+            w.writerow([bid, '' if szer is None else round(szer, 2)])
+    print(f"🔧 CSV miał niestandardowy format (np. zapis z LibreOffice/Excela) — "
+          f"przepisano go ({len(wiersze)} wierszy), kopia: {os.path.basename(path)}.bak")
+
+
 class DrawingController:
     def __init__(self):
         self.current_building_id = None
@@ -199,8 +278,11 @@ class DrawingController:
             project_directory = os.path.dirname(project_path)
             csv_path = os.path.join(project_directory, "budynki_szer_elew_front.csv")
             
-            # Wczytanie już zmierzonych budynków
+            # Wczytanie już zmierzonych budynków (najpierw ujednolicenie formatu CSV,
+            # bo do pliku będziemy dopisywać w formacie skryptu)
+            normalizuj_csv_pomiarow(csv_path)
             self.measured_ids = self.wczytaj_csv(csv_path)
+            print(f"📄 Z CSV wczytano {len(self.measured_ids)} zmierzonych budynków")
             
             # Przygotowanie writera CSV
             self.csv_file, self.csv_writer = self.przygotuj_writer(csv_path)
@@ -246,28 +328,16 @@ class DrawingController:
             return None
     
     def wczytaj_csv(self, path):
-        """Bezpieczne wczytywanie CSV — pomija rekordy z brakiem lub podejrzaną szerokością"""
+        """ID budynków z poprawnym pomiarem (>= MIN_SZEROKOSC). ID zawsze jako tekst."""
         budynki = set()
-        MIN_SZEROKOSC = 2.0  # [m] — budynki poniżej tego progu wymagają ponownego pomiaru
         try:
-            if os.path.exists(path):
-                with open(path, newline='', encoding='utf-8') as f:
-                    reader = csv.DictReader(f)
-                    for row in reader:
-                        if 'ID_BUDYNKU' not in row:
-                            continue
-                        building_id = row['ID_BUDYNKU']
-                        szerokosc_str = row.get('szer_elew_front', '').strip()
-                        try:
-                            szerokosc = float(szerokosc_str)
-                        except (ValueError, TypeError):
-                            szerokosc = None
-    
-                        if szerokosc is not None and szerokosc >= MIN_SZEROKOSC:
-                            budynki.add(building_id)
-                        else:
-                            print(f"⚠️ Budynek {building_id}: "
-                                  f"szerokość '{szerokosc_str}' → wymaga ponownego pomiaru")
+            wiersze, _ = czytaj_csv_pomiarow(path)
+            for bid, szer in wiersze:
+                if szer is not None and szer >= MIN_SZEROKOSC:
+                    budynki.add(bid)
+            for bid in dict.fromkeys(b for b, _ in wiersze):
+                if bid not in budynki:
+                    print(f"⚠️ Budynek {bid}: brak poprawnego pomiaru → wymaga ponownego pomiaru")
         except Exception as e:
             print(f"❌ Błąd wczytywania CSV: {e}")
         return budynki
@@ -291,7 +361,7 @@ class DrawingController:
             # Znajdź następny niezmierzony budynek
             while self.current_building_index < len(self.buildings_list):
                 feature = self.buildings_list[self.current_building_index]
-                building_id = feature["ID_BUDYNKU"]
+                building_id = str(feature["ID_BUDYNKU"]).strip()
                 
                 self.current_building_index += 1
                 
@@ -487,71 +557,43 @@ class DrawingController:
             traceback.print_exc()
     
     def wczytaj_warstwe_csv_do_memory(self, path, nazwa_layer):
-        """Bezpieczne wczytywanie CSV do warstwy memory"""
+        """CSV -> tabela memory (ID_BUDYNKU, szer_elew_front). Pomiar < progu = NULL
+        i nie nadpisuje wcześniejszego poprawnego pomiaru tego samego budynku."""
         try:
             if not os.path.exists(path):
                 print(f"❌ Plik CSV nie istnieje: {path}")
                 return None
-                
-            with open(path, newline='', encoding='utf-8') as f:
-                reader = csv.DictReader(f)
-                fieldnames = reader.fieldnames
-                if not fieldnames:
-                    print("❌ Plik CSV jest pusty lub uszkodzony")
-                    return None
-                    
-                fields = QgsFields()
-                for name in fieldnames:
-                    if name != "id":
-                        # Sprawdź czy pole to szer_elew_front i ustaw typ Double
-                        if name == "szer_elew_front":
-                            fields.append(QgsField(name, QVariant.Double))
-                        else:
-                            fields.append(QgsField(name, QVariant.String))
-                        
-                memory_layer = QgsVectorLayer("None", nazwa_layer, "memory")
-                memory_layer.dataProvider().addAttributes(fields)
-                memory_layer.updateFields()
-                
-                                # Pomiar ponizej progu (0 po "pomin", pusty) = BRAK pomiaru:
-                # trafia do warstwy jako NULL, nie jako 0, i nie nadpisuje
-                # wczesniejszego poprawnego pomiaru tego samego budynku.
-                MIN_SZEROKOSC = 2.0  # [m] — spójne z progiem w wczytaj_csv
-                rows_by_id = {}
-                for row in reader:
-                    building_id = row.get('ID_BUDYNKU', '').strip()
-                    if not building_id:
-                        continue
-                    try:
-                        szer = float(row.get('szer_elew_front', '').strip())
-                    except (ValueError, TypeError, AttributeError):
-                        szer = None
-                    if szer is None or szer < MIN_SZEROKOSC:
-                        row['szer_elew_front'] = ''
-                        rows_by_id.setdefault(building_id, row)
-                    else:
-                        rows_by_id[building_id] = row  # ostatni poprawny wygrywa
+            wiersze, _ = czytaj_csv_pomiarow(path)
+            if not wiersze:
+                print("❌ Plik CSV jest pusty lub ma nierozpoznany nagłówek")
+                return None
 
-                features = []
-                for row in rows_by_id.values():
-                    feat = QgsFeature()
-                    feat.initAttributes(len(fields))
-                    for i, name in enumerate(fieldnames):
-                        if name != "id":
-                            value = row[name]
-                            if name == "szer_elew_front":
-                                try:
-                                    value = float(value) if value and value.strip() else None
-                                except ValueError:
-                                    value = None
-                            feat[i] = value
-                    features.append(feat)
-                    
-                memory_layer.dataProvider().addFeatures(features)
-                memory_layer.updateExtents()
-                QgsProject.instance().addMapLayer(memory_layer)
-                return memory_layer
-                
+            wynik = {}
+            for bid, szer in wiersze:
+                if szer is None or szer < MIN_SZEROKOSC:
+                    wynik.setdefault(bid, None)
+                else:
+                    wynik[bid] = szer          # ostatni poprawny wygrywa
+
+            fields = QgsFields()
+            fields.append(QgsField("ID_BUDYNKU", QVariant.String))
+            fields.append(QgsField("szer_elew_front", QVariant.Double))
+            memory_layer = QgsVectorLayer("None", nazwa_layer, "memory")
+            memory_layer.dataProvider().addAttributes(fields)
+            memory_layer.updateFields()
+
+            features = []
+            for bid, szer in wynik.items():
+                feat = QgsFeature(memory_layer.fields())
+                feat["ID_BUDYNKU"] = bid
+                feat["szer_elew_front"] = round(szer, 2) if szer is not None else None
+                features.append(feat)
+            memory_layer.dataProvider().addFeatures(features)
+            # bez addMapLayer: tabela pomocnicza nie trafia do projektu, więc nie da się
+            # jej przypadkiem zapisać jako "warstwy" (gpkg bez geometrii)
+            print(f"📄 Pomiary z CSV: {len(features)} budynków")
+            return memory_layer
+
         except Exception as e:
             print(f"❌ Błąd wczytywania CSV do memory: {e}")
             return None
@@ -572,8 +614,18 @@ class DrawingController:
             }
             
             wynik = processing.run("native:joinattributestable", params)['OUTPUT']
+            if wynik.geometryType() != warstwa_bazowa.geometryType():
+                print("❌ Wynik złączenia nie ma geometrii budynków — przerwano zapis")
+                return None
+            dopasowane = sum(1 for f in wynik.getFeatures() if f["szer_elew_front"] not in (None, ''))
+            print(f"🔗 Dane pomiarowe dołączone: {dopasowane}/{wynik.featureCount()} budynków z szerokością")
+            if dopasowane == 0:
+                QMessageBox.warning(
+                    None, "Szerokości elewacji",
+                    "Żaden budynek nie dostał szerokości z CSV.\n"
+                    "Sprawdź, czy ID_BUDYNKU w budynki_szer_elew_front.csv odpowiadają "
+                    "warstwie budynki_zgodne_z_funkcja.")
             QgsProject.instance().addMapLayer(wynik)
-            print("🔗 Dane pomiarowe dołączone.")
             return wynik
             
         except Exception as e:
@@ -634,6 +686,11 @@ def uruchom_rysowanie_elewacji():
         # Utwórz nowy kontroler
         print("🔄 Tworzenie nowego kontrolera...")
         drawing_controller = DrawingController()
+        # runpy.run_path uruchamia skrypt w tymczasowej przestrzeni nazw - bez trwałej
+        # referencji kontroler może zostać sprzątnięty przez GC w trakcie rysowania
+        # (PyQt trzyma do metod tylko słabe referencje) i przestaje zapisywać pomiary.
+        import qgis.utils
+        qgis.utils.wz_drawing_controller = drawing_controller
         
         # Rozpocznij proces
         print("🔄 Rozpoczynanie procesu mierzenia...")

@@ -27,6 +27,7 @@ gdy krok 13 jest uruchamiany bez bibliotek naukowych.
 """
 
 import os
+import re
 
 from qgis.core import (
     QgsProject,
@@ -196,7 +197,7 @@ def _pole(feat, layer, *kandydaci):
                 try:
                     if v is None or (hasattr(v, "isNull") and v.isNull()):
                         return None
-                except Exception:  # nosec B110
+                except Exception:
                     pass
                 return v
     return None
@@ -343,7 +344,7 @@ def znajdz_warstwe_pog(klucz):
             try:
                 if pole.lower() in [f.lower() for f in _pola(w)]:
                     return w
-            except Exception:  # nosec B112
+            except Exception:
                 continue
     return None
 
@@ -649,6 +650,55 @@ def _maks_wysokosc_ustalona(context, buildings):
     return max(wartosci) if wartosci else None
 
 
+# --- Obszar uzupelnienia zabudowy: zdania b) i c) (szablony "..._2409") -----
+# Roboty zwolnione z wymogu polozenia na OUZ (art. 61 ust. 1a pkt 2 u.p.z.p.),
+# szukane w nazwie inwestycji: rdzen slowa -> forma do zdania c).
+ROBOTY_ZWOLNIONE_Z_OUZ = (
+    ("odbudow", "odbudowie"),
+    ("przebudow", "przebudowie"),
+    ("rozbudow", "rozbudowie"),
+    ("nadbudow", "nadbudowie"),
+)
+LUKA_OUZ = "…………"
+
+
+def _lacz_wyliczenie(elementy):
+    """['a'] -> 'a', ['a','b'] -> 'a i b', ['a','b','c'] -> 'a, b i c'."""
+    if len(elementy) <= 1:
+        return "".join(elementy)
+    return ", ".join(elementy[:-1]) + " i " + elementy[-1]
+
+
+def roboty_z_nazwy_inwestycji(nazwa):
+    """
+    Zwraca "przebudowie, rozbudowie i nadbudowie" itp. - tylko te roboty, ktore
+    wystepuja w nazwie inwestycji (dowolna kombinacja, dowolna odmiana slowa).
+    Gdy zadnej nie ma - luka do recznego uzupelnienia lub skreslenia zdania.
+    """
+    tekst = str(nazwa or "").lower()
+    znalezione = [forma for rdzen, forma in ROBOTY_ZWOLNIONE_Z_OUZ
+                  if re.search(r"\b" + rdzen, tekst)]
+    return _lacz_wyliczenie(znalezione) if znalezione else LUKA_OUZ
+
+
+def nowy_budynek_z_funkcji(buildings):
+    """
+    "planowany nowy budynek mieszkalny" albo, przy kilku funkcjach,
+    "planowane nowe budynki: mieszkalny i garażowy". Funkcja = pole
+    "funkcja budynku" z okna danych dzialki (funkcja_budynku_x, _y ...).
+    """
+    funkcje = []
+    for b in (buildings or []):
+        f = str(b.get("funkcja", "") or "").strip()
+        if f and not f.startswith("budynku typu") and f not in funkcje:
+            funkcje.append(f)
+    if not funkcje:
+        return f"planowany nowy budynek {LUKA_OUZ}"
+    if len(funkcje) == 1:
+        return f"planowany nowy budynek {funkcje[0]}"
+    return "planowane nowe budynki: " + _lacz_wyliczenie(funkcje)
+
+
 def uzupelnij_wybory(context, buildings=None):
     """
     Uzupelnia kontekst szablonu o zmienne rozstrzygajace warianty "/" .
@@ -744,6 +794,12 @@ def uzupelnij_wybory(context, buildings=None):
         context["pog_ouz_zdanie"] = (
             "nie jest położony na obszarze uzupełnienia zabudowy w planie ogólnym."
         )
+
+    # zdania b) i c) - szablony "..._2409" (wnioski od 24.09.2026)
+    context["pog_ouz_nowy_budynek"] = nowy_budynek_z_funkcji(buildings)
+    context["pog_ouz_roboty"] = roboty_z_nazwy_inwestycji(context.get("Nazwa_inwestycji", ""))
+    # 2.2.7: akapit „art. 61 ust. 1a pkt 2” w szablonach 1_budynek/multi 2409 tylko, gdy nazwa wymienia roboty z pkt 2
+    context["pog_ouz_pkt2"] = context["pog_ouz_roboty"] != LUKA_OUZ
 
     w_ozs = str(context.get("pog_ozs", "nie") or "nie").strip().lower() in ("tak", "true", "1")
     context["pog_ozs_zdanie"] = (

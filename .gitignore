@@ -13,3 +13,14 @@ __pycache__/
 
 # Stan roboczy wtyczki
 workflow_checkpoint.json
+
+# Dane uwierzytelniające — nigdy w repo
+git_token
+*token*
+[.]env
+
+# Szablony analiz: w repo (publicznym) TYLKO dwa uniwersalne, bez danych gminy, umów i nazwisk.
+# Szablony dostosowane do gmin (np. *_ostrow_*, *_POG_*) zostają lokalnie (Adrian, 2026-12-18).
+analizaWZ_szablony/*
+!analizaWZ_szablony/analiza_wz_szablon 1_budynek.docx
+!analizaWZ_szablony/analiza_wz_szablon_multi.docx

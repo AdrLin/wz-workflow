@@ -854,7 +854,8 @@ def create_geom_dachow_text(roof_df, suffix):
         else:
             pre = "występują dachy typu"
 
-        if pd.isna(row['min_nachylenie']) or pd.isna(row['max_nachylenie']):
+        # 2.2.0: dach mansardowy dopisywany ręcznie — kąt z klasyfikacji nie ma sensu
+        if pd.isna(row['min_nachylenie']) or pd.isna(row['max_nachylenie']) or 'mansard' in str(kat).lower():
             opisy.append(f"{'występują' if pct >= 10 else 'sporadycznie występują'} dachy typu {kat}")
             continue
         mi = int(row['min_nachylenie'])

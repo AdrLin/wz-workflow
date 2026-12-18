@@ -75,7 +75,7 @@ MIN_NEIGHBORS   = 8
 PBC_THRESHOLD = 0.65
 
 # Klasy PBC (biologicznie czynne) — do sumowania prawdopodobieństwa
-PBC_CLASSES = {0, 1, 2, 3, 4, 11, 12}
+PBC_CLASSES = {0, 1, 2, 3, 11, 12}
 
 # Kolumny wejściowe potrzebne do policzenia cech (nazwy atrybutów w warstwie punktów)
 INPUT_FEATURES = ['Red', 'Green', 'Blue', 'Z', 'Intensity', 'ReturnNumber', 'NumberOfReturns']
@@ -87,7 +87,7 @@ MULTICLASS_TO_BINARY = {
     1: 0,   # Roślinność ruderalna  → PBC
     2: 0,   # Pole uprawne          → PBC
     3: 0,   # Zaorane pole          → PBC
-    4: 0,   # Droga gruntowa        → PBC
+    4: 1,   # Droga gruntowa        → nie-PBC
     5: 1,   # Asfalt                → nie-PBC
     6: 1,   # Beton                 → nie-PBC
     7: 1,   # Kostka czerwona       → nie-PBC

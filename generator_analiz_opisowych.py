@@ -55,7 +55,7 @@ def _plan_ogolny():
     try:
         from . import plan_ogolny as _pog  # gdyby kiedys byl importowany jako modul
         return _pog
-    except Exception:  # nosec B110
+    except Exception:
         pass
     import importlib.util
     sciezka = os.path.join(SCRIPTS_PATH, "plan_ogolny.py")
@@ -177,6 +177,200 @@ def safe_str(value):
     return str(value)
 
 
+# === 2.2.0: pomocnicze do tekstu analizy ===
+def rok_sprawy(project_dir, data_dict):
+    """Rok z nazwy folderu sprawy <nr>_<rok>, potem z daty wniosku, na końcu bieżący."""
+    m = re.search(r"_(\d{4})$", os.path.basename(os.path.normpath(project_dir or "")))
+    if m:
+        return m.group(1)
+    m = re.search(r"(\d{4})", str(data_dict.get('data_wniosku', '') or ''))
+    return m.group(1) if m else str(datetime.now().year)
+
+
+def pelna_data(value, rok):
+    """Data jako DD.MM.RRRR: 'DD.MM' → dopisany rok sprawy; datetime → sformatowana; pusta → ''."""
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return ''
+    if hasattr(value, 'strftime'):
+        return value.strftime('%d.%m.%Y')
+    s = str(value).strip().rstrip('.')
+    m = re.fullmatch(r"(\d{1,2})\.(\d{1,2})", s)
+    if m:
+        return f"{int(m.group(1)):02d}.{int(m.group(2)):02d}.{rok}"
+    m = re.fullmatch(r"(\d{4})-(\d{2})-(\d{2}).*", s)
+    if m:
+        return f"{m.group(3)}.{m.group(2)}.{m.group(1)}"
+    return s
+
+
+def filtr_pl(value):
+    """Liczba z przecinkiem dziesiętnym (39.0 → 39,0); tekst bez zmian poza kropką dziesiętną."""
+    if value is None or (not isinstance(value, str) and pd.isna(value)):
+        return ''
+    s = str(value).strip()
+    return re.sub(r"(\d)\.(\d)", r"\1,\2", s)
+
+
+# Odmiana rodzajów zabudowy jak w output_and_results_unified.RODZAJ_ZABUDOWY_ODMIANA (tamten moduł uruchamia
+# obliczenia przy imporcie, więc słownik jest powtórzony tutaj)
+_ODMIANA_ZABUDOWY = {
+    "zabudowa mieszkaniowa": "mieszkaniową",
+    "zabudowa produkcyjna / usługowa / gospodarcza": "produkcyjną, usługową i gospodarczą",
+    "budynek transportu / łączności": "transportowo-łącznościową",
+    "budynek oświaty i nauki / kultury oraz sportu": "oświatowo-sportową",
+    "szpital lub inny budynek opieki zdrowotnej": "związaną z opieką zdrowotną",
+    "budynek biurowy": "biurową",
+    "zabudowa handlowo-usługowa": "handlowo-usługową",
+    "zabudowa przemysłowa": "przemysłową",
+    "zbiornik / silos / budynek magazynowy": "magazynową",
+    "budynek niemieszkalny": "niemieszkalną",
+    "budynek nieoznaczony w ewidencji": "nieoznaczoną w ewidencji",
+}
+
+
+def _pusty(v):
+    return v is None or (not isinstance(v, str) and pd.isna(v)) or str(v).strip() in ('', '0 m', 'nan')
+
+
+def _warstwa(nazwa, project_dir, plik):
+    """Warstwa z projektu (po nazwie) albo z pliku w folderze sprawy; None gdy brak."""
+    from qgis.core import QgsVectorLayer
+    try:
+        lw = QgsProject.instance().mapLayersByName(nazwa)
+        if lw:
+            return lw[0]
+    except Exception:
+        pass
+    sciezka = os.path.join(project_dir or '', plik)
+    if os.path.exists(sciezka):
+        l = QgsVectorLayer(sciezka, nazwa, "ogr")
+        if l.isValid():
+            return l
+    return None
+
+
+def uzupelnij_bez_analizy(context, project_dir):
+    """2.2.2: analiza generowana bez analiza_wz_kompletna.xlsx (np. zmiana sposobu użytkowania — kroki wtyczki
+    pominięte): działki/obręb z identyfikator_dzialki, front i promień z warstwy 'wymiary', opis zabudowy obszaru
+    z warstw dzialki_w_obszarze / budynki_w_obszarze (ten sam algorytm co krok wyników). Uzupełnia tylko puste pola."""
+    uzupelnione = []
+    if _pusty(context.get('nr_dzialki')) and not _pusty(context.get('identyfikator_dzialki')):
+        dz, ob = [], []
+        for i in str(context['identyfikator_dzialki']).split(';'):
+            cz = i.strip().split('.')
+            if len(cz) >= 3:
+                ob.append(cz[-2]); dz.append(cz[-1])
+        if dz:
+            context['nr_dzialki'], context['nr_obrebu'] = ';'.join(dz), ';'.join(ob)
+            uzupelnione.append('nr_dzialki/nr_obrebu')
+    if _pusty(context.get('dlugosc_frontu')) or _pusty(context.get('promien_bufora')):
+        try:
+            w = _warstwa('wymiary', project_dir, 'wymiary.gpkg')
+            if w is not None:
+                l = sorted(float(f['l']) for f in w.getFeatures() if f['l'] is not None)
+                if l:
+                    fmt = lambda v: f"{v:.1f}".replace('.', ',') + " m"
+                    context['dlugosc_frontu'], context['promien_bufora'] = fmt(l[0]), fmt(l[-1])
+                    uzupelnione.append('dlugosc_frontu/promien_bufora')
+        except Exception as e:
+            print(f"⚠️ wymiary: {e}")
+    if _pusty(context.get('zabudowa_obszar')):
+        try:
+            from collections import Counter
+            dl = _warstwa('dzialki_w_obszarze', project_dir, 'dzialki_w_obszarze.gpkg')
+            bl = _warstwa('budynki_w_obszarze', project_dir, 'budynki_w_obszarze.gpkg')
+            if dl is not None and bl is not None:
+                bud = [(b.geometry(), str(b['rodzaj_zabudowy'])) for b in bl.getFeatures() if b.geometry()]
+                typy = []
+                for d in dl.getFeatures():
+                    gd, r = d.geometry(), set()
+                    for gb, rz in bud:
+                        if gb.intersects(gd):
+                            c = gb.intersection(gd)
+                            if c and gb.area() > 0 and c.area() / gb.area() >= 0.1 and c.area() > 0:
+                                r.add(rz.split('(')[0].strip() if '(' in rz else rz)
+                    typy += [t.lower() for t in r if t and t != 'NULL']
+                if typy:
+                    cnt = Counter(typy); tot = sum(cnt.values())
+                    gl = [_ODMIANA_ZABUDOWY.get(t, t) for t, c in cnt.most_common() if c / tot >= 0.1]
+                    sp = [_ODMIANA_ZABUDOWY.get(t, t) for t, c in cnt.most_common() if c / tot < 0.1]
+                    context['zabudowa_obszar'] = ", ".join(gl + (["sporadycznie - " + ", ".join(sp)] if sp else []))
+                    uzupelnione.append('zabudowa_obszar')
+        except Exception as e:
+            print(f"⚠️ zabudowa obszaru: {e}")
+    if uzupelnione:
+        print(f"ℹ️ Bez pełnej analizy — uzupełniono z warstw sprawy: {', '.join(uzupelnione)}")
+    return context
+
+
+def _liczba_rowna(a, b):
+    sa, sb = str(a).strip(), str(b).strip()
+    if sa == sb:
+        return True
+    try:
+        return float(sa.replace(',', '.').replace('%', '').replace('m', '').strip()) == \
+            float(sb.replace(',', '.').replace('%', '').replace('m', '').strip())
+    except ValueError:
+        return False
+
+
+def zakres(a, b, jedn=''):
+    """2.2.5: „od X do Y” — gdy X = Y, sama wartość (decyzja Adriana: „od 0,6 do 0,6” → „0,6”)."""
+    if _liczba_rowna(a, b):
+        return f"{a}{jedn}"
+    return f"od {a}{jedn} do {b}{jedn}"
+
+
+def zakres_kreska(a, b, kreska='–'):
+    """„X° – Y°” — gdy X = Y, „X°”."""
+    if _liczba_rowna(a, b):
+        return f"{a}°"
+    return f"{a}° {kreska} {b}°"
+
+
+def uklad_kalenicy(s):
+    """2.2.7: kierunek kalenicy w narzędniku („w układzie prostopadłym lub równoległym do frontu”)."""
+    s = str(s or '').strip()
+    return ' '.join(w + 'm' if w.endswith('y') else w for w in s.split())
+
+
+def przygotuj_teksty(context, project_dir):
+    """Pola tekstowe szablonów 2.2.0: rok, liczba działek, obręb bez powtórzeń, pełne daty, dojazd."""
+    rok = rok_sprawy(project_dir, context)
+    context['rok'] = rok
+    dz = [d.strip() for d in str(context.get('nr_dzialki', '') or '').split(';') if d.strip()]
+    ob = list(dict.fromkeys(o.strip() for o in str(context.get('nr_obrebu', '') or '').split(';') if o.strip()))
+    if dz:
+        context['nr_dzialki'] = '; '.join(dz)
+    if ob:
+        context['nr_obrebu'] = '; '.join(ob)
+    wiele = len(dz) > 1
+    context['na_dzialce'] = 'na działkach' if wiele else 'na działce'
+    context['polozonej'] = 'położonych' if wiele else 'położonej'
+    for k in ('data_wniosku', 'wodkan_data', 'energa_data', 'gaz_data'):
+        if k in context:
+            context[k] = pelna_data(context.get(k), rok)
+    dd = str(context.get('dzialka_dojazd', '') or '').strip()
+    context['dojazd_przez'] = f" przez działkę {dd}" if dd else ''
+    context['tj_dzialki_drogi'] = f" (tj. działki nr {dd})" if dd else ''
+    context.setdefault('gaz_znak', '')
+    context.setdefault('gaz_data', '')
+    # 2.2.4: zaopatrzenie wod-kan / energia: z pismem → „zgodnie z pismem z dnia … r. o znaku: …”;
+    # bez daty pisma, ale z opisem (np. „z istniejącego przyłącza”) → „– <opis>”; nic → luka do uzupełnienia
+    for k in ('wodkan', 'energa'):
+        d = str(context.get(f'{k}_data', '') or '').strip()
+        z = str(context.get(f'{k}_znak', '') or '').strip()
+        if _pusty(z):
+            z = ''
+        if d:
+            context[f'{k}_tekst'] = f"zgodnie z pismem z dnia {d} r. o znaku: {z or '…'}"
+        elif z:
+            context[f'{k}_tekst'] = f"– {z}"
+        else:
+            context[f'{k}_tekst'] = "zgodnie z pismem z dnia … r. o znaku: …"
+    return context
+
+
 def group_building_data(data_dict, suffixes):
     """
     Grupuje dane budynków według suffixów _x, _y, _z.
@@ -255,6 +449,9 @@ def group_building_data(data_dict, suffixes):
                 building['szer_elew_front_08'] = f"{safe_round(sr_elew * 0.8)} m"
                 building['szer_elew_front_12'] = f"{safe_round(sr_elew * 1.2)} m"
         
+        # 2.2.4: wys_ustalona = „nan” / puste → średnia z obszaru (srWysZab), jak przewiduje komentarz wyżej
+        if _pusty(building.get('wys_ustalona')) or str(building.get('wys_ustalona')).strip().lower().startswith('nan'):
+            building['wys_ustalona'] = building.get('srWysZab', '')
         buildings.append(building)
     
     return buildings
@@ -435,6 +632,8 @@ def generate_document():
         context['liczba_budynkow_total'] = totals['suma_liczba_budynkow']
         context['czy_wiele_budynkow'] = len(buildings) > 1
         context['czy_wiele_typow'] = len(buildings) > 1
+        uzupelnij_bez_analizy(context, project_directory)
+        przygotuj_teksty(context, project_directory)
 
         # ============================================
         # 7b) PLAN OGOLNY — automat wyborow w szablonie
@@ -453,6 +652,25 @@ def generate_document():
         except Exception as e:
             print(f"⚠️ Nie udało się uzupełnić ustaleń planu ogólnego: {e}")
             traceback.print_exc()
+
+        # 2.2.3: akapit o zwolnieniu z wymogu OUZ (art. 61 ust. 1a u.p.z.p.) — szablon zmiany sposobu użytkowania:
+        # teren w OUZ → brak akapitu; roboty z pkt 2 w nazwie (odbudowa/rozbudowa/nadbudowa) → pkt 2; inaczej → pkt 1
+        try:
+            w_ouz = str(context.get("pog_ouz", "nie") or "nie").strip().lower() in ("tak", "true", "1")
+            roboty = str(context.get("pog_ouz_roboty", "") or "")
+            luka = getattr(_pog, "LUKA_OUZ", "…") if '_pog' in locals() else "…"
+            if w_ouz:
+                context["pog_ouz_akapit"] = ""
+            elif roboty and roboty != luka and "…" not in roboty:
+                context["pog_ouz_akapit"] = (f"zgodnie z art. 61 ust. 1a pkt 2 u.p.z.p. dla inwestycji polegającej na "
+                                             f"{roboty} obiektu budowlanego nie jest wymagane położenie terenu na "
+                                             f"obszarze uzupełnienia zabudowy.")
+            else:
+                context["pog_ouz_akapit"] = ("zgodnie z art. 61 ust. 1a pkt 1 u.p.z.p. dla inwestycji zmieniającej "
+                                             "zagospodarowanie terenu w sposób inny niż budowa obiektu budowlanego nie "
+                                             "jest wymagane położenie terenu na obszarze uzupełnienia zabudowy.")
+        except Exception as e:
+            print(f"⚠️ akapit OUZ: {e}")
 
         if not szablon_pog:
             # Stary szablon (sprzed planu ogólnego) — zmienne pog_* są w kontekście,
@@ -496,7 +714,13 @@ def generate_document():
         print(f"\n📝 Renderowanie szablonu: {os.path.basename(template_path)}")
         
         doc = DocxTemplate(template_path)
-        doc.render(context)
+        import jinja2
+        srodowisko = jinja2.Environment()
+        srodowisko.filters['pl'] = filtr_pl
+        srodowisko.globals['zakres'] = zakres
+        srodowisko.globals['zakres_kreska'] = zakres_kreska
+        srodowisko.globals['uklad_kalenicy'] = uklad_kalenicy
+        doc.render(context, srodowisko)
 
         # ============================================
         # 9) ZAPISZ DOKUMENT
@@ -506,7 +730,7 @@ def generate_document():
         znak_sprawy = str(znak_sprawy).replace('/', '_').replace('\\', '_').replace(' ', '_')
         
         timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
-        output_name = f"6730_1_{znak_sprawy}_2026_analiza_{timestamp}.docx"
+        output_name = f"6730_1_{znak_sprawy}_{context.get('rok', '2026')}_analiza_{timestamp}.docx"
         output_path = os.path.join(project_directory, output_name)
         
         doc.save(output_path)

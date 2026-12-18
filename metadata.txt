@@ -3,7 +3,7 @@ name=WZ Workflow
 qgisMinimumVersion=3.0
 qgisMaximumVersion=4.99
 description=Comprehensive tool for Polish urban planning analysis (Building Permit Conditions - Warunki Zabudowy)
-version=2.1.0
+version=2.2.8
 author=Adrian Linkowski
 email=link.mapy@gmail.com
 
@@ -39,50 +39,58 @@ icon=icon.png
 
 experimental=False
 deprecated=False
-changelog=2.1.0
-    NOWE FUNKCJE
-    - Obsluga planu ogolnego (APP 2.0): nowy modul odczytuje strefe planistyczna,
-      obszar uzupelnienia zabudowy (OUZ) i obszar zabudowy srodmiejskiej z warstw
-      planu, przecinajac je z granica terenu inwestycji (krok 13). Przy dzialce w
-      kilku strefach wybierana jest strefa o najwiekszym udziale powierzchniowym.
-      Dopasowanie warstw jest odporne na zmiane nazw. Nowe zmienne pog_* trafiaja
-      do szablonow Worda (krok 14); stare szablony dzialaja bez zmian dla spraw
-      wszczetych przed uchwaleniem planu.
-    - Narzedzia liczace z zaznaczenia na mapie: srednia wysokosc zabudowy oraz
-      inne parametry liczone wprost z zaznaczonych dzialek/budynkow.
-    - Parametry budynkow prezentowane jako listy wartosci zamiast usrednien.
-
-    POPRAWKI FUNKCJONALNE
-    - Pole sredniej wysokosci jest teraz dostepne zawsze (wczesniej aktywne tylko
-      przy wariancie z paragrafu 7 ust. 3).
-    - Okno bledu importu pokazuje prawdziwa przyczyne zamiast ogolnego komunikatu.
-    - Naprawiono blad formatowania wskaznikow WPZ/WPBC w oknie danych dzialki
-      (pola tekstowe z "%" powodowaly wyjatek przy formacie liczbowym).
-
-    ZGODNOSC Z QGIS 4 (Qt6) — przy zachowaniu pelnej zgodnosci z QGIS 3
-    - qgisMaximumVersion podniesiony do 4.99, aby wtyczka ladowala sie w QGIS 4.
-    - Importy PyQt ida przez warstwe zgodnosci qgis.PyQt.
-    - Wszystkie enumy Qt i QGIS w pelnej, kwalifikowanej formie (wymagane przez
-      PyQt6, poprawne takze w PyQt5); QDialogButtonBox przez StandardButton.
-    - QAction importowany z QtGui w Qt6, z QtWidgets w Qt5.
-    - Nowy modul qt_compat przywraca stale typow pol QVariant usuniete w Qt6,
-      jako wartosci liczbowe zgodne z PyQt5 (poprawny zapis pol double/int).
-    - Poziomy paska komunikatow przez Qgis.MessageLevel zamiast liczb.
-    - Sprawdzanie typu warstwy przez isinstance() zamiast porownania z liczba.
-    - sip importowany odpornie (samodzielny modul sip nie istnieje w Qt6).
-    - exec_() zastapione przez exec().
-    - pdal:filter przekazuje wymagany w QGIS 4 parametr VPC_OUTPUT_FORMAT
-      (ustawiany tylko gdy algorytm go ma, wiec QGIS 3 dziala bez zmian);
-      format posredni chmury wykrywany automatycznie z wejscia (LAS/LAZ/COPC).
-    - Wartosci parametrow budynkow rzutowane na natywne typy Pythona przed
-      zapisem (typy numpy byly odrzucane przez QGIS 4 jako PyQt_PyObject).
-    - Ciezkie biblioteki (pandas, numpy, scipy, scikit-learn) importowane leniwie:
-      wtyczka wstaje nawet bez nich i zglasza czytelny komunikat dopiero w kroku,
-      ktory ich wymaga.
-    - Windows: klasyfikator dachow uruchamiany prawdziwym interpreterem Pythona
-      zamiast qgis-bin.exe (ktory otwieral druga kopie QGIS i zawieszal workflow);
-      petla oczekiwania na wynik nie zawiesza juz GUI i konczy sie po limicie czasu.
-        2.0.3
+changelog=2.2.8
+    - Analysis templates (all 10): typos fixed — "art. 61 ust. 1", "u.p.z.p.)", "W stosunku do", "pkt 2", "art. 5 pkt 3", double space before "podstawie"
+    - PO_2409 1_budynek/multi templates: "art. 61 ust. 1a pkt 2" paragraph only when the investment name lists works from pkt 2 (new context flag pog_ouz_pkt2) — no more "…………"
+    - Set building line from neighbouring lines truncated down to 0.1 m (5,01 → "5,0 m"); measured distances keep centimetres
+    2.2.7
+    - Analysis templates: ridge direction in the instrumental case ("w układzie prostopadłym lub równoległym") — new template function uklad_kalenicy (all 8 analysis templates incl. the generic ones)
+    - Pre-POG templates: "od" added to the requested above-ground intensity range; stray ")" after the analysis radius removed
+    - Parcel data dialog: default set parking spaces (l_park) by function — residential "2 na każdy lokal mieszkalny", service/retail/storage "1 na każde rozpoczęte 100 m² powierzchni usługowej/handlowej/magazynowej"; otherwise requested max.; a manual entry is never overwritten
+    2.2.6
+    - metadata.txt fixed (changelog version lines were not indented — QGIS reported a metadata read error)
+    2.2.5
+    - Ranges with equal ends shown as one value ("od 0,36 do 0,36" → "0,36", "8° – 8°" → "8°")
+    2.2.4
+    - POG templates: "+-20 proc." → "± 20 proc."; gas line only when a letter exists (no more "…..2026")
+    - Water/sewer and power lines: "– <description>" when there is no letter date (no more "z dnia  r. o znaku:")
+    - Set height falls back to the area mean when wys_ustalona is "nan" (no more "do nan m")
+    2.2.3
+    - Change-of-use template (PO_2409): art. 61 ust. 1a paragraph removed when the site lies in the infill area (OUZ); otherwise pkt 2 when the name lists reconstruction/extension/superstructure, else pkt 1 (no more "…………")
+    2.2.2
+    - Analysis generated without analiza_wz_kompletna.xlsx (e.g. change of use, plugin steps skipped): plot numbers/precinct from identyfikator_dzialki, front width and radius from the 'wymiary' layer, area development description from dzialki_w_obszarze/budynki_w_obszarze (same algorithm as the results step); only empty fields are filled
+    2.2.1
+    - Multi-building templates: buildings identified by their function ("dla obiektu budynek <funkcja>"), no A/B/C letters
+    2.2.0
+    - Analysis text: case year taken from the case folder <nr>_<year> (no hard-coded 2026 in the case mark and file name)
+    - Dates of application / utility letters rendered as DD.MM.YYYY (fixes "21.07.2026.2026")
+    - Singular/plural of plots ("na działce"/"na działkach", "położonej"/"położonych"), plot list "a; b; c", precinct once
+    - Empty access plot no longer leaves "przez działkę " / "(tj. działki nr )"; gas line only when a letter exists
+    - Decimal comma for requested widths/heights (filter |pl), "ul." and "±" fixed in templates
+    - Multi-building templates: area statistics once per section, findings per building
+    - Mansard roofs described without a slope angle (angle from classification is meaningless)
+    2.1.0
+    - QGIS 4 (Qt6) compatibility, while remaining fully compatible with QGIS 3
+    - qgisMaximumVersion raised to 4.99 so the plugin loads under QGIS 4
+    - PyQt imports now go through the qgis.PyQt compatibility layer
+    - All Qt and QGIS enums use their fully qualified form (required by PyQt6, valid in PyQt5)
+    - QAction is imported from QtGui on Qt6 and from QtWidgets on Qt5
+    - New qt_compat module restores the QVariant field-type constants removed in Qt6
+    - Replaced deprecated exec_() with exec()
+    - Robust sip import (the standalone sip module does not exist under Qt6)
+    - Message-bar levels now use Qgis.MessageLevel instead of raw integers (rejected by Qt6)
+    - Layer-type checks use isinstance() instead of comparing layer.type() to an integer
+    - pdal:filter now passes the VPC_OUTPUT_FORMAT parameter required by QGIS 4 (set only when present, so QGIS 3 keeps working)
+    - The intermediate point-cloud format is detected automatically from the input (LAS / LAZ / COPC), instead of being hard-coded
+    - Fixed the Qt6 field-type shim to expose integer type codes (matching PyQt5), so double/int fields accept values correctly
+    - Heavy scientific libraries (pandas, numpy, scipy, scikit-learn) are now imported lazily; the plugin loads even if they are missing and reports a clear message only when a step actually needs them
+    - Windows: the background roof classifier is now launched with the real Python interpreter instead of qgis-bin.exe (which spawned a second QGIS window and hung the workflow)
+    - The wait-for-results loop no longer freezes the QGIS GUI; it keeps the interface responsive and times out gracefully instead of waiting forever
+    - Building-parameter values (slope, confidence, height, point counts) are cast to native Python types before being written, so QGIS 4 can save them (numpy types were rejected as PyQt_PyObject and blocked the layer commit)
+    - QDialogButtonBox standard buttons use the fully qualified StandardButton form required by Qt6 (valid in Qt5 too)
+    - The import-error dialog now shows the real underlying error instead of a generic message
+    - No functional changes to the analysis workflow
+    2.0.3
     - Removed automatic package installation via shell (os.system pip install); missing dependencies now raise a clear message
     - Documented and hardened the subprocess call used to launch the roof classifier
     - Replaced bare except clauses with explicit exception handling

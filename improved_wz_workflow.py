@@ -92,7 +92,7 @@ def _narzedzia_wyboru():
     try:
         from . import narzedzia_wyboru as _nw
         return _nw
-    except Exception:  # nosec B110
+    except Exception:
         pass
     import importlib.util
     sciezka = os.path.join(SCRIPTS_PATH, "narzedzia_wyboru.py")
@@ -113,7 +113,7 @@ def _plan_ogolny():
     try:
         from . import plan_ogolny as _pog
         return _pog
-    except Exception:  # nosec B110
+    except Exception:
         pass
     import importlib.util
     sciezka = os.path.join(SCRIPTS_PATH, "plan_ogolny.py")
@@ -1425,6 +1425,85 @@ def copy_and_save_base_layers():
 
 # ==================== DIALOG DANYCH DZIAŁKI V2 ====================
 
+L_PARK_REGULY = [
+    # (klucz, wzorzec, tekst ustalenia) — kolejność = kolejność w ustaleniu
+    ("mieszkalna", r"mieszk|zagrod", "2 na każdy lokal mieszkalny"),
+    ("uslugowa", r"usług", "1 na każde rozpoczęte 100 m² powierzchni usługowej"),
+    ("handlowa", r"handl", "1 na każde rozpoczęte 100 m² powierzchni handlowej"),
+    ("magazynowa", r"magazyn|skład", "1 na każde rozpoczęte 100 m² powierzchni magazynowej"),
+]
+
+
+def l_park_wg_funkcji(rodzaj_zabudowy, funkcje_budynkow=()):
+    """Domyślne ustalenie liczby miejsc do parkowania wg funkcji (Adrian, 2026-12-12, sprawa 247).
+    Źródła: pole „Rodzaj zabudowy” i funkcje budynków; każdy fragment (rozdzielony , ; /) oceniany osobno.
+    „usług handlu …” liczy się jako handel, nie usługi. Brak dopasowania → '' (wtedy wnioskowana max.)."""
+    import re as _re
+    fragmenty = []
+    for t in [rodzaj_zabudowy or ''] + list(funkcje_budynkow or []):
+        fragmenty += [f.strip().lower() for f in _re.split(r"[,;/]", str(t)) if f.strip()]
+    trafione = set()
+    for f in fragmenty:
+        for klucz, wz, _ in L_PARK_REGULY:
+            if not _re.search(wz, f):
+                continue
+            if klucz == "uslugowa" and _re.search(r"handl", f):
+                continue
+            trafione.add(klucz)
+    return " oraz ".join(t for k, _, t in L_PARK_REGULY if k in trafione)
+
+
+def klasy_przeznaczenia_terenu():
+    """
+    Nazwy klas przeznaczenia terenu do pola "Rodzaj zabudowy" - nazewnictwo
+    wymagane od 24.09.2026 (rozp. MFiG z 7.09.2026, § 1 pkt 1). Zrodlo:
+    KPT_NAZWY z plan_ogolny.py (te same klasy co w profilach planu ogolnego).
+    """
+    try:
+        return list(dict.fromkeys(_plan_ogolny().KPT_NAZWY.values()))
+    except Exception as e:
+        print(f"⚠️ Brak listy klas przeznaczenia terenu z plan_ogolny.py: {e}")
+        return []
+
+
+# Pytania do projektu decyzji (dawniej zakladka "2. Parametry" w wz_decision_app).
+# (klucz w xlsx, etykieta, [(kod zapisywany w xlsx, tekst w liscie), ...]) -
+# pierwszy wariant = domyslny. Kody musza sie zgadzac z VALS w wz_decision_app.
+PYTANIA_DECYZJI = [
+    ("wyb_linia_energetyczna", "Linia energetyczna przez działkę:", [
+        ("nie", "nie przebiega"),
+        ("tak", "przebiega")]),
+    ("wyb_energa_infra", "Infrastruktura elektroenergetyczna ENERGA na terenie:", [
+        ("nie", "nie występuje"),
+        ("tak", "występuje (uzgodnienie PZT z ENERGA-OPERATOR)")]),
+    ("wyb_zabytki", "Zabytki / stanowiska archeologiczne:", [
+        ("nie", "brak"),
+        ("tak", "teren w rejestrze / GEZ / strefie stanowisk archeologicznych")]),
+    ("wyb_powodz", "Zagrożenie powodziowe (mapy ISOK):", [
+        ("nie", "poza obszarami zagrożenia powodzią"),
+        ("niskie", "obszar o niskim prawdopodobieństwie powodzi (Q0,2%)"),
+        ("oszp", "obszar szczególnego zagrożenia powodzią (Q1% / Q10%)")]),
+    ("wyb_woda", "Zaopatrzenie w wodę (wg wniosku):", [
+        ("wodociag", "wodociąg gminny"),
+        ("studnia", "własne ujęcie (studnia)"),
+        ("nie_dotyczy", "nie dotyczy")]),
+    ("wyb_scieki", "Odprowadzenie ścieków (wg wniosku):", [
+        ("kanalizacja", "kanalizacja sanitarna"),
+        ("zbiornik", "kanalizacja + zbiornik bezodpływowy do czasu realizacji sieci"),
+        ("nie_dotyczy", "nie dotyczy")]),
+    ("wyb_odpr_wody_deszcz", "Wody opadowe i roztopowe (wg wniosku):", [
+        ("teren", "na teren biologicznie czynny własnej nieruchomości"),
+        ("kanalizacja", "do kanalizacji deszczowej")]),
+    ("wyb_gaz", "Zaopatrzenie w gaz (wg wniosku):", [
+        ("nie", "nie korzysta z gazu – nie ustala się"),
+        ("siec", "przyłącze do sieci gazowej")]),
+    ("wyb_cieplo", "Zaopatrzenie w ciepło (wg wniosku):", [
+        ("indywidualne", "indywidualne źródło"),
+        ("siec", "sieć ciepłownicza"),
+        ("nie_dotyczy", "nie dotyczy")]),
+]
+
+
 POLA_POG_DO_EKSPORTU = [
     'pog_dostepny', 'pog_strefa_symbol', 'pog_strefa_oznaczenie',
     'pog_strefa_nazwa', 'pog_strefa_nazwa_mian',
@@ -1486,7 +1565,17 @@ class DaneDzialkiDialog(QDialog):
             self.adres_edit = QLineEdit(self.data.get('adres_dzialki', ''))
             self.identyfikator_edit = QLineEdit(self.data.get('identyfikator_dzialki', ''))
             self.nazwa_inwestycji_edit = QLineEdit(self.data.get('Nazwa_inwestycji', ''))
-            self.rodzaj_zabudowy_edit = QLineEdit(self.data.get('Rodzaj_zabudowy', ''))
+            # Rodzaj zabudowy: lista klas przeznaczenia terenu (nazewnictwo od
+            # 24.09.2026), ale edytowalna - stare sprawy wpisujesz recznie.
+            self.rodzaj_zabudowy_edit = QComboBox()
+            self.rodzaj_zabudowy_edit.setEditable(True)
+            self.rodzaj_zabudowy_edit.setInsertPolicy(QComboBox.InsertPolicy.NoInsert)
+            self.rodzaj_zabudowy_edit.addItems(klasy_przeznaczenia_terenu())
+            self.rodzaj_zabudowy_edit.setCurrentText(str(self.data.get('Rodzaj_zabudowy', '') or ''))
+            self.rodzaj_zabudowy_edit.setToolTip(
+                "Wnioski od 24.09.2026: wybierz klasę przeznaczenia terenu "
+                "(szablony _2409 nie dopisują słowa \"zabudowa\").\n"
+                "Starsze sprawy: wpisz ręcznie, np. \"mieszkaniowa jednorodzinna\".")
             
             # ⬅️ OBECNE ZAGOSPODAROWANIE - COMBO + POLE TEKSTOWE
             self.obecne_zagospodarowanie_combo = QComboBox()
@@ -1629,9 +1718,20 @@ class DaneDzialkiDialog(QDialog):
             self.w_l_park_max_edit.textChanged.connect(self._update_l_park_default)
             dodatkowe_layout.addRow("Wnioskowana max. liczba miejsc:", self.w_l_park_max_edit)
             
-            self.l_park_edit = QLineEdit(str(self.data.get('l_park', '')))
-            self.l_park_edit.setPlaceholderText("Domyślnie = wnioskowana max.")
+            self.l_park_edit = QLineEdit(str(self.data.get('l_park', '') or ''))
+            self.l_park_edit.setPlaceholderText("Domyślnie wg funkcji (np. 2 na każdy lokal mieszkalny), inaczej = wnioskowana max.")
+            self.l_park_edit.setToolTip(
+                "Wartość domyślna wg funkcji zabudowy:\n"
+                "• mieszkaniowa / zagrodowa: 2 na każdy lokal mieszkalny\n"
+                "• usługowa: 1 na każde rozpoczęte 100 m² powierzchni usługowej\n"
+                "• handlowa: 1 na każde rozpoczęte 100 m² powierzchni handlowej\n"
+                "• magazynowa / składowa: 1 na każde rozpoczęte 100 m² powierzchni magazynowej\n"
+                "Inna funkcja: wnioskowana max. Wpis ręczny zawsze ma pierwszeństwo.")
             dodatkowe_layout.addRow("Ustalona liczba miejsc (l_park):", self.l_park_edit)
+            self._l_park_auto = None
+            if not self.l_park_edit.text().strip():
+                self._odswiez_l_park()
+            self.rodzaj_zabudowy_edit.currentTextChanged.connect(self._odswiez_l_park)
             
             # --- PROMESY ---
             promesy_header = QLabel("<b>📄 Promesy (warunki przyłączenia)</b>")
@@ -1657,6 +1757,29 @@ class DaneDzialkiDialog(QDialog):
             
             dodatkowe_group.setLayout(dodatkowe_layout)
             scroll_layout.addWidget(dodatkowe_group)
+            
+            # === SEKCJA 1b': pytania do projektu decyzji ===
+            decyzja_group = QGroupBox("⚡ Uzbrojenie, ochrona i zagrożenia (do decyzji)")
+            decyzja_layout = QFormLayout()
+            decyzja_layout.setSpacing(10)
+            decyzja_info = QLabel(
+                "<i style='color: #666; font-size: 10px;'>Linia, ENERGA, zabytki i powódź – "
+                "sprawdź na mapie; media i wody opadowe – z wniosku. Trafiają do "
+                "analiza_wz_kompletna.xlsx i ustawiają odpowiedzi w wz_decision_app.</i>"
+            )
+            decyzja_info.setWordWrap(True)
+            decyzja_layout.addRow(decyzja_info)
+            self.pytania_decyzji_combos = {}
+            for _klucz, _etykieta, _warianty in PYTANIA_DECYZJI:
+                _combo = QComboBox()
+                for _kod, _tekst in _warianty:
+                    _combo.addItem(_tekst, _kod)
+                _idx = _combo.findData(str(self.data.get(_klucz, '') or _warianty[0][0]).strip())
+                _combo.setCurrentIndex(_idx if _idx >= 0 else 0)
+                self.pytania_decyzji_combos[_klucz] = _combo
+                decyzja_layout.addRow(_etykieta, _combo)
+            decyzja_group.setLayout(decyzja_layout)
+            scroll_layout.addWidget(decyzja_group)
             
             # === SEKCJA 1c: Plan ogólny ===
             pog_group = QGroupBox("🗺️ Plan ogólny gminy")
@@ -2107,25 +2230,18 @@ class DaneDzialkiDialog(QDialog):
             
             for wskaznik_name in ['WPZ', 'WPBC']:
                 value = wskazniki.get(wskaznik_name, 0)
-                # WPZ/WPBC bywaja juz gotowym tekstem z "%" (pole QVariant.String),
-                # a czasem liczba. Format .0f dziala tylko na liczbie -> rzutuj bezpiecznie.
-                value_str = value if isinstance(value, str) else f"{float(value):.0f}%"
                 html += f"""
                     <tr>
                         <td style='border: 1px solid #ccc; padding: 8px; font-weight: bold;'>{wskaznik_name}</td>
-                        <td style='border: 1px solid #ccc; padding: 8px; text-align: right;'>{value_str}</td>
+                        <td style='border: 1px solid #ccc; padding: 8px; text-align: right;'>{value:.0f}%</td>
                     </tr>
                 """
             for wskaznik_name in ['WIZ', 'WNIZ',]:
                 value = wskazniki.get(wskaznik_name, 0)
-                try:
-                    value_str = f"{float(value):.2f}"
-                except (ValueError, TypeError):
-                    value_str = str(value)
                 html += f"""
                     <tr>
                         <td style='border: 1px solid #ccc; padding: 8px; font-weight: bold;'>{wskaznik_name}</td>
-                        <td style='border: 1px solid #ccc; padding: 8px; text-align: right;'>{value_str}</td>
+                        <td style='border: 1px solid #ccc; padding: 8px; text-align: right;'>{value:.2f}</td>
                     </tr>
                 """
             
@@ -2231,7 +2347,9 @@ class DaneDzialkiDialog(QDialog):
             QMessageBox.warning(self, "Linia zabudowy", komunikat)
             return
 
-        self.lz_ustalona_edit.setText(nw.formatuj_metry(dane["ustalona"]))
+        # 2.2.7: ustalona linia przycięta w dół do 0,1 m (5,01 → 5,0 m; Adrian, sprawa 271) — pomiary zostają z cm
+        import math as _math
+        self.lz_ustalona_edit.setText(nw.formatuj_metry(_math.floor(float(dane["ustalona"]) * 10 + 1e-6) / 10, 1))
         idx = self.par3_combo.findText(dane["ustep"])
         if idx >= 0:
             self.par3_combo.setCurrentIndex(idx)
@@ -2614,12 +2732,36 @@ class DaneDzialkiDialog(QDialog):
             self.dzialka_dojazd_label.show()
             self.dzialka_dojazd_reminder.show()
     
+    def _l_park_domyslne(self):
+        """Domyślna ustalona liczba miejsc: reguła wg funkcji (Rodzaj zabudowy + funkcje budynków),
+        a gdy żadna nie pasuje — wnioskowana max. (jak do 2.2.6)."""
+        rodzaj = self.rodzaj_zabudowy_edit.currentText().strip() if hasattr(self, 'rodzaj_zabudowy_edit') \
+            else str(self.data.get('Rodzaj_zabudowy', '') or '')
+        funkcje = [str(v) for k, v in self.data.items()
+                   if str(k).startswith('funkcja_budynku_') and v]
+        regula = l_park_wg_funkcji(rodzaj, funkcje)
+        if regula:
+            return regula
+        if hasattr(self, 'w_l_park_max_edit'):
+            return self.w_l_park_max_edit.text().strip()
+        return str(self.data.get('w_l_park_max', '') or '')
+
+    def _odswiez_l_park(self, *_):
+        """Aktualizuje pole l_park tylko, gdy jest puste albo zawiera poprzednią wartość domyślną
+        (wpis ręczny Adriana nigdy nie jest nadpisywany)."""
+        if not hasattr(self, 'l_park_edit'):
+            return
+        biezace = self.l_park_edit.text().strip()
+        poprzednie = getattr(self, '_l_park_auto', None)
+        if biezace and biezace != poprzednie:
+            return
+        nowe = self._l_park_domyslne()
+        self._l_park_auto = nowe
+        self.l_park_edit.setText(nowe)
+
     def _update_l_park_default(self, text):
-        """Jeśli l_park jest puste lub równe poprzedniej wartości max, zaktualizuj."""
-        current_l_park = self.l_park_edit.text().strip()
-        old_max = str(self.data.get('w_l_park_max', ''))
-        if not current_l_park or current_l_park == old_max:
-            self.l_park_edit.setText(text)        
+        """Zmiana wnioskowanej max. → odśwież domyślne l_park (bez nadpisywania wpisu ręcznego)."""
+        self._odswiez_l_park()
     
     def remove_building_params(self, group_widget):
         """Usuń parametry budynku"""
@@ -2917,7 +3059,7 @@ class DaneDzialkiDialog(QDialog):
             self.data['adres_dzialki'] = self.adres_edit.text()
             self.data['identyfikator_dzialki'] = self.identyfikator_edit.text()
             self.data['Nazwa_inwestycji'] = self.nazwa_inwestycji_edit.text()
-            self.data['Rodzaj_zabudowy'] = self.rodzaj_zabudowy_edit.text()
+            self.data['Rodzaj_zabudowy'] = self.rodzaj_zabudowy_edit.currentText().strip()
             
             # ⬅️ POŁĄCZ COMBO + POLE TEKSTOWE
             obecne_zagosp_combo = self.obecne_zagospodarowanie_combo.currentText()
@@ -2954,8 +3096,8 @@ class DaneDzialkiDialog(QDialog):
             self.data['w_l_park_min'] = self.w_l_park_min_edit.text().strip()
             self.data['w_l_park_max'] = self.w_l_park_max_edit.text().strip()
             l_park = self.l_park_edit.text().strip()
-            if not l_park and self.data['w_l_park_max']:
-                l_park = self.data['w_l_park_max']
+            if not l_park:
+                l_park = self._l_park_domyslne()
             self.data['l_park'] = l_park
             
             # ⬅️ PROMESY
@@ -2963,6 +3105,10 @@ class DaneDzialkiDialog(QDialog):
             self.data['wodkan_znak'] = self.wodkan_znak_edit.text().strip()
             self.data['energa_data'] = self.energa_data_edit.text().strip()
             self.data['energa_znak'] = self.energa_znak_edit.text().strip()
+            
+            # ⬅️ PYTANIA DO DECYZJI
+            for _klucz, _combo in self.pytania_decyzji_combos.items():
+                self.data[_klucz] = _combo.currentData()
             
             self.data['powierzchnia_dzialki'] = self.powierzchnia_dzialki_edit.text()
             self.data['powierzchnia_biologicznie_czynna_min'] = self.powierzchnia_pbc_min_edit.text()
@@ -3089,6 +3235,10 @@ class DaneDzialkiDialog(QDialog):
                 dane_arkusz.append(['promesa wod-kan', self.data.get('wodkan_data', ''), self.data.get('wodkan_znak', ''), '', '', '', ''])
                 dane_arkusz.append(['promesa energetyczna', self.data.get('energa_data', ''), self.data.get('energa_znak', ''), '', '', '', ''])
                 dane_arkusz.append(['tryb planowanej zabudowy', self.data.get('tryb_planowanej_zabudowy', ''), '', '', '', '', ''])    
+                for _klucz, _etykieta, _warianty in PYTANIA_DECYZJI:
+                    _kod = self.data.get(_klucz, _warianty[0][0])
+                    _tekst = dict(_warianty).get(_kod, _kod)
+                    dane_arkusz.append([_etykieta.rstrip(':'), _tekst, '', '', '', '', ''])
                 dane_arkusz.append(['', '', '', '', '', '', ''])
                 
                 # ⬅️ USTALENIA PLANU OGÓLNEGO
@@ -3219,6 +3369,10 @@ class DaneDzialkiDialog(QDialog):
                 eksport_data.append(['energa_znak', self.data.get('energa_znak', '')])
                 
                 eksport_data.append(['tryb_planowanej_zabudowy', self.data.get('tryb_planowanej_zabudowy', '')])
+                
+                # ⬅️ PYTANIA DO DECYZJI (kody wariantów dla wz_decision_app)
+                for _klucz, _etykieta, _warianty in PYTANIA_DECYZJI:
+                    eksport_data.append([_klucz, self.data.get(_klucz, _warianty[0][0])])
                 
                 # ⬅️ PLAN OGÓLNY
                 for _pole_pog in POLA_POG_DO_EKSPORTU:

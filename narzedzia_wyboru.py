@@ -77,7 +77,7 @@ def _liczba(wartosc):
     try:
         if hasattr(wartosc, "isNull") and wartosc.isNull():
             return None
-    except Exception:  # nosec B110
+    except Exception:
         pass
     if isinstance(wartosc, (int, float)):
         try:
