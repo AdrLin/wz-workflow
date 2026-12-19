@@ -7,8 +7,8 @@
 | `plan_ogolny.py` | **NOWY** | odczyt strefy planistycznej z warstw APP 2.0 + automat wyborów |
 | `improved_wz_workflow.py` | zmieniony | sekcja „🗺️ Plan ogólny gminy" w oknie *Dane działki przedmiotowej* (krok 13) |
 | `generator_analiz_opisowych.py` | zmieniony | wywołanie automatu przed renderowaniem szablonu (krok 14) |
-| `analizaWZ_szablony/analiza_wz_szablon 1_budynek_ostrow_POG_2026.docx` | **NOWY** | szablon dla jednego typu budynku |
-| `analizaWZ_szablony/analiza_wz_szablon_multi_ostrow_POG_2026.docx` | **NOWY** | szablon dla wielu typów budynków |
+| `analizaWZ_szablony/analiza_wz_szablon_1_budynek_POG.docx` | **NOWY** | szablon dla jednego typu budynku |
+| `analizaWZ_szablony/analiza_wz_szablon_multi_POG.docx` | **NOWY** | szablon dla wielu typów budynków |
 
 Stare szablony zostają — nadal działają dla spraw wszczętych przed uchwaleniem
 planu (generator dokłada zmienne `pog_*`, ale stary szablon ich po prostu nie używa).

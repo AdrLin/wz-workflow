@@ -8,8 +8,8 @@
 | `improved_wz_workflow.py` | zmieniony | katalog wtyczki |
 | `output_and_results_unified.py` | zmieniony | katalog wtyczki |
 | `plan_ogolny.py` | zmieniony | katalog wtyczki |
-| `analizaWZ_szablony/analiza_wz_szablon 1_budynek_ostrow_POG_2026.docx` | zmieniony | `analizaWZ_szablony/` |
-| `analizaWZ_szablony/analiza_wz_szablon_multi_ostrow_POG_2026.docx` | zmieniony | `analizaWZ_szablony/` |
+| `analizaWZ_szablony/analiza_wz_szablon_1_budynek_POG.docx` | zmieniony | `analizaWZ_szablony/` |
+| `analizaWZ_szablony/analiza_wz_szablon_multi_POG.docx` | zmieniony | `analizaWZ_szablony/` |
 | `Szablony_decyzji/decyzja_standardowa_POG_szablon_ostrow26.docx` | zmieniony | folder szablonów decyzji |
 | `wz_decision_app.py` | zmieniony | katalog aplikacji decyzji |
 

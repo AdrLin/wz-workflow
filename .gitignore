@@ -20,7 +20,7 @@ git_token
 [.]env
 
 # Szablony analiz: w repo (publicznym) TYLKO dwa uniwersalne, bez danych gminy, umów i nazwisk.
-# Szablony dostosowane do gmin (np. *_ostrow_*, *_POG_*) zostają lokalnie (Adrian, 2026-12-18).
+# Szablony dostosowane do gmin (np. *_ostrow_*) zostają lokalnie; w repo tylko dwa uniwersalne szablony POG (2.2.9).
 analizaWZ_szablony/*
-!analizaWZ_szablony/analiza_wz_szablon 1_budynek.docx
-!analizaWZ_szablony/analiza_wz_szablon_multi.docx
+!analizaWZ_szablony/analiza_wz_szablon_1_budynek_POG.docx
+!analizaWZ_szablony/analiza_wz_szablon_multi_POG.docx
