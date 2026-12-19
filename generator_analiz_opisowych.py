@@ -172,6 +172,20 @@ def safe_round(value, decimals=2):
         return value
 
 
+def kat_nachylenia(value):
+    """2.2.13: kąt nachylenia dachu z wniosku — także ułamkowy (4,5°).
+
+    Całkowity → int (5), ułamkowy → tekst z przecinkiem dziesiętnym ('4,5').
+    Przyjmuje '4,5', '4.5', 4.5; pusty / niepoprawny → 0 (wcześniej int('4.5') przerywał generowanie).
+    """
+    if isinstance(value, str):
+        value = value.replace(',', '.')
+    v = safe_float(value, 0.0)
+    if v == int(v):
+        return int(v)
+    return f"{round(v, 2):g}".replace('.', ',')
+
+
 def safe_str(value):
     """Bezpieczna konwersja na string."""
     if pd.isna(value):
@@ -411,8 +425,8 @@ def group_building_data(data_dict, suffixes):
             'w_wys_max': safe_round(data_dict.get(f'w_wys_max_{suffix}', 0)),
             'dachProj': safe_str(data_dict.get(f'dachProj_{suffix}', data_dict.get(f'dachProj{suffix.upper()}', ''))),
             'kalenicaProj': safe_str(data_dict.get(f'kalenica_{suffix}_proj', data_dict.get(f'kalenica{suffix.upper()}proj', ''))),
-            'nachylenieProjMin': int(data_dict.get(f'nachylenieProjMin_{suffix}')),
-            'nachylenieProjMax': int(data_dict.get(f'nachylenieProjMax_{suffix}')),
+            'nachylenieProjMin': kat_nachylenia(data_dict.get(f'nachylenieProjMin_{suffix}')),
+            'nachylenieProjMax': kat_nachylenia(data_dict.get(f'nachylenieProjMax_{suffix}')),
             'liczba_kond_podziemnych_min': int(safe_float(data_dict.get(f'liczba_kond_podziemnych_min_{suffix}', 0))),
             'liczba_kond_podziemnych_max': int(safe_float(data_dict.get(f'liczba_kond_podziemnych_max_{suffix}', 0))),
             'liczba_kond_nadziemnych_min': int(safe_float(data_dict.get(f'liczba_kond_nadziemnych_min_{suffix}', 0))),
