@@ -28,6 +28,8 @@ import os
 import re
 import traceback
 from qgis.core import QgsProject
+import logging
+_log = logging.getLogger(__name__)
 
 SCRIPTS_PATH = os.path.dirname(os.path.abspath(__file__))
 
@@ -55,8 +57,8 @@ def _plan_ogolny():
     try:
         from . import plan_ogolny as _pog  # gdyby kiedys byl importowany jako modul
         return _pog
-    except Exception:
-        pass
+    except Exception as _e:
+        _log.debug('generator_analiz_opisowych.py:58: %s', _e)
     import importlib.util
     sciezka = os.path.join(SCRIPTS_PATH, "plan_ogolny.py")
     if not os.path.exists(sciezka):
@@ -239,8 +241,8 @@ def _warstwa(nazwa, project_dir, plik):
         lw = QgsProject.instance().mapLayersByName(nazwa)
         if lw:
             return lw[0]
-    except Exception:
-        pass
+    except Exception as _e:
+        _log.debug('generator_analiz_opisowych.py:242: %s', _e)
     sciezka = os.path.join(project_dir or '', plik)
     if os.path.exists(sciezka):
         l = QgsVectorLayer(sciezka, nazwa, "ogr")
@@ -715,7 +717,7 @@ def generate_document():
         
         doc = DocxTemplate(template_path)
         import jinja2
-        srodowisko = jinja2.Environment()
+        srodowisko = jinja2.Environment(autoescape=True)  # escapuje & < > - poprawny XML w docx
         srodowisko.filters['pl'] = filtr_pl
         srodowisko.globals['zakres'] = zakres
         srodowisko.globals['zakres_kreska'] = zakres_kreska

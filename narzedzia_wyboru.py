@@ -23,6 +23,8 @@ NARZEDZIE 2 — linia zabudowy z dwoch dzialek sasiednich
 """
 
 from qgis.core import QgsProject
+import logging
+_log = logging.getLogger(__name__)
 
 __all__ = [
     "TOLERANCJA_LZ_M",
@@ -77,8 +79,8 @@ def _liczba(wartosc):
     try:
         if hasattr(wartosc, "isNull") and wartosc.isNull():
             return None
-    except Exception:
-        pass
+    except Exception as _e:
+        _log.debug('narzedzia_wyboru.py:80: %s', _e)
     if isinstance(wartosc, (int, float)):
         try:
             return float(wartosc)

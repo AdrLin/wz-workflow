@@ -28,6 +28,8 @@ gdy krok 13 jest uruchamiany bez bibliotek naukowych.
 
 import os
 import re
+import logging
+_log = logging.getLogger(__name__)
 
 from qgis.core import (
     QgsProject,
@@ -197,8 +199,8 @@ def _pole(feat, layer, *kandydaci):
                 try:
                     if v is None or (hasattr(v, "isNull") and v.isNull()):
                         return None
-                except Exception:
-                    pass
+                except Exception as _e:
+                    _log.debug('plan_ogolny.py:200: %s', _e)
                 return v
     return None
 
@@ -344,7 +346,8 @@ def znajdz_warstwe_pog(klucz):
             try:
                 if pole.lower() in [f.lower() for f in _pola(w)]:
                     return w
-            except Exception:
+            except Exception as _e:
+                _log.debug('plan_ogolny.py:347: %s', _e)
                 continue
     return None
 

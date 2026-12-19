@@ -16,6 +16,8 @@ from qgis.core import (QgsVectorFileWriter,
 )
 from qgis.PyQt.QtCore import QVariant
 from pathlib import Path
+import logging
+_log = logging.getLogger(__name__)
 
 # pandas jest ciezka biblioteka i NIE musi byc dostepna, zeby wtyczka sie
 # zaladowala — uzywamy jej tylko w kilku krokach (eksport/import Excela).
@@ -92,8 +94,8 @@ def _narzedzia_wyboru():
     try:
         from . import narzedzia_wyboru as _nw
         return _nw
-    except Exception:
-        pass
+    except Exception as _e:
+        _log.debug('improved_wz_workflow.py:95: %s', _e)
     import importlib.util
     sciezka = os.path.join(SCRIPTS_PATH, "narzedzia_wyboru.py")
     if not os.path.exists(sciezka):
@@ -113,8 +115,8 @@ def _plan_ogolny():
     try:
         from . import plan_ogolny as _pog
         return _pog
-    except Exception:
-        pass
+    except Exception as _e:
+        _log.debug('improved_wz_workflow.py:116: %s', _e)
     import importlib.util
     sciezka = os.path.join(SCRIPTS_PATH, "plan_ogolny.py")
     if not os.path.exists(sciezka):

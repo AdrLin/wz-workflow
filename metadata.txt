@@ -3,7 +3,7 @@ name=WZ Workflow
 qgisMinimumVersion=3.0
 qgisMaximumVersion=4.99
 description=Comprehensive tool for Polish urban planning analysis (Building Permit Conditions - Warunki Zabudowy)
-version=2.2.9
+version=2.2.10
 author=Adrian Linkowski
 email=link.mapy@gmail.com
 
@@ -39,7 +39,9 @@ icon=icon.png
 
 experimental=False
 deprecated=False
-changelog=2.2.9
+changelog=2.2.10
+    - Security scan fixes (Bandit): silent exception handlers now log at debug level; Jinja2 autoescape enabled when rendering Word templates
+    2.2.9
     - Package and repository ship only two universal analysis templates, both with the general plan (POG) and the naming of Dz.U. 2026 poz. 1191: analiza_wz_szablon_1_budynek_POG.docx and analiza_wz_szablon_multi_POG.docx
     - Universal templates: municipality data removed (place of issue, case sign prefix, general-plan resolution, contract number, author signature, document author) - blanks "……" or {{nazwa_gminy}}
     - Pre-POG templates (analiza_wz_szablon 1_budynek.docx, analiza_wz_szablon_multi.docx) removed; own municipality templates go to analizaWZ_szablony/ and stay out of git
