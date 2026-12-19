@@ -4,7 +4,7 @@ qgisMinimumVersion=3.0
 qgisMaximumVersion=4.99
 supportsQt6=True
 description=Comprehensive tool for Polish urban planning analysis (Building Permit Conditions - Warunki Zabudowy)
-version=2.2.11
+version=2.2.12
 author=Adrian Linkowski
 email=link.mapy@gmail.com
 
@@ -40,7 +40,10 @@ icon=icon.png
 
 experimental=False
 deprecated=False
-changelog=2.2.11
+changelog=2.2.12
+    - Point cloud: VPC_OUTPUT_FORMAT value read from the pdal:filter definition at runtime (fixes "invalid parameter value" on QGIS 4)
+    - New icon (QGIS 4)
+    2.2.11
     - metadata: supportsQt6=True (QGIS 4 / Qt6 builds)
     2.2.10
     - Security scan fixes (Bandit): silent exception handlers now log at debug level; Jinja2 autoescape enabled when rendering Word templates

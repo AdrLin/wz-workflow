@@ -472,6 +472,37 @@ def detect_pointcloud_format(layer):
     return DEFAULT_INTERMEDIATE_FORMAT
 
 
+def _vpc_format_value(pdef, fmt_name):
+    """
+    Wartosc parametru VPC_OUTPUT_FORMAT zgodna z definicja w TEJ wersji QGIS.
+
+    Lista opcji i sposob podawania wartosci roznia sie miedzy wydaniami
+    QGIS 4 (indeks albo nazwa tekstowa przy usesStaticStrings()), wiec
+    czytamy definicje parametru zamiast zakladac stala kolejnosc.
+    """
+    try:
+        opcje = [str(o) for o in pdef.options()]
+    except Exception:
+        opcje = []
+    try:
+        statyczne = bool(pdef.usesStaticStrings())
+    except Exception:
+        statyczne = False
+    logger.log(f"   VPC_OUTPUT_FORMAT: opcje={opcje}, static_strings={statyczne}")
+
+    # kolejnosc preferencji: wykryty format, potem pozostale
+    preferencje = [fmt_name] + [f for f in ('LAZ', 'LAS', 'COPC') if f != fmt_name]
+    for nazwa in preferencje:
+        for i, o in enumerate(opcje):
+            if nazwa.lower() in o.lower():
+                return o if statyczne else i
+    # nic nie pasuje — wartosc domyslna parametru albo pierwsza opcja
+    domyslna = pdef.defaultValue()
+    if domyslna is not None:
+        return domyslna
+    return (opcje[0] if statyczne else 0) if opcje else None
+
+
 def step1_filter_points(input_layer, context, feedback):
     """
     Krok 1: Filtrowanie punktów z Classification != 0
@@ -490,11 +521,12 @@ def step1_filter_points(input_layer, context, feedback):
     # ustawiamy go tylko jesli algorytm faktycznie go definiuje — dzieki
     # temu ten sam kod dziala w obu wersjach.
     _alg = QgsApplication.processingRegistry().algorithmById("pdal:filter")
-    if _alg and any(p.name() == 'VPC_OUTPUT_FORMAT' for p in _alg.parameterDefinitions()):
+    _pdef = _alg.parameterDefinition('VPC_OUTPUT_FORMAT') if _alg else None
+    if _pdef is not None:
         fmt_name = detect_pointcloud_format(input_layer)
-        filter_params['VPC_OUTPUT_FORMAT'] = _VPC_FORMAT_INDEX[fmt_name]
-        logger.log(f"   Wykryty format wyjsciowy: {fmt_name} "
-                   f"(indeks {_VPC_FORMAT_INDEX[fmt_name]})")
+        wartosc = _vpc_format_value(_pdef, fmt_name)
+        filter_params['VPC_OUTPUT_FORMAT'] = wartosc
+        logger.log(f"   Wykryty format wyjsciowy: {fmt_name} -> VPC_OUTPUT_FORMAT={wartosc!r}")
 
     logger.log("   Parametry filtrowania:")
     for key, value in filter_params.items():
