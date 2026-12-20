@@ -5,8 +5,8 @@
 | Plik | Status | Co robi |
 |---|---|---|
 | `plan_ogolny.py` | **NOWY** | odczyt strefy planistycznej z warstw APP 2.0 + automat wyborów |
-| `improved_wz_workflow.py` | zmieniony | sekcja „🗺️ Plan ogólny gminy" w oknie *Dane działki przedmiotowej* (krok 13) |
-| `generator_analiz_opisowych.py` | zmieniony | wywołanie automatu przed renderowaniem szablonu (krok 14) |
+| `improved_wz_workflow.py` | zmieniony | sekcja „🗺️ Plan ogólny gminy" w oknie *Dane działki przedmiotowej* (krok 14) |
+| `generator_analiz_opisowych.py` | zmieniony | wywołanie automatu przed renderowaniem szablonu (krok 15) |
 | `analizaWZ_szablony/analiza_wz_szablon_1_budynek_POG.docx` | **NOWY** | szablon dla jednego typu budynku |
 | `analizaWZ_szablony/analiza_wz_szablon_multi_POG.docx` | **NOWY** | szablon dla wielu typów budynków |
 
@@ -15,7 +15,7 @@ planu (generator dokłada zmienne `pog_*`, ale stary szablon ich po prostu nie u
 
 ## Wymagania w projekcie QGIS
 
-Krok 13 przecina geometrię warstwy `granica_terenu` z warstwami planu ogólnego.
+Krok 14 przecina geometrię warstwy `granica_terenu` z warstwami planu ogólnego.
 Muszą być wczytane (np. z `POG.qlr`):
 
 - `StrefaPlanistyczna` — wymagana

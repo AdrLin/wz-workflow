@@ -958,23 +958,29 @@ def validate_and_fix_budynki_layer(layer, project_directory):
         print("✓ Wszystkie wymagane pola istnieją")
         for req_field in required_fields.keys():
             field_mapping[req_field] = req_field
-    
+
+    # Zapamiętaj warstwę źródłową i mapowanie pól — potrzebne w kroku
+    # „Weryfikacja kondygnacji”, który odsyła poprawione kondygnacje do źródła
+    QgsProject.instance().writeEntry("WZWorkflow", "budynki_zrodlo_id", layer.id())
+    QgsProject.instance().writeEntry("WZWorkflow", "budynki_mapowanie_pol",
+                                     json.dumps(field_mapping))
+
     # === Stwórz warstwę memory Z CRS PROJEKTU ===
     print("  📋 Tworzę warstwę roboczą...")
-    
+
     geom_type = layer.geometryType()
-    
+
     if geom_type == 2:  # Polygon
         geom_str = "Polygon"
     elif geom_type == 1:  # Line
         geom_str = "LineString"
     else:  # Point
         geom_str = "Point"
-    
+
     # ⬅️ UŻYWAJ CRS PROJEKTU!
     memory_layer = QgsVectorLayer(
-        f"{geom_str}?crs={project_crs.authid()}", 
-        "temp_budynki", 
+        f"{geom_str}?crs={project_crs.authid()}",
+        "temp_budynki",
         "memory"
     )
     memory_provider = memory_layer.dataProvider()
@@ -4066,20 +4072,27 @@ class WZWorkflowDockWidget(QDockWidget):
             'description': 'Obliczanie parametrów budynków',
         },
         12: {
+            'name': 'Weryfikacja kondygnacji',
+            'required_layers': [],
+            'manual': True,
+            'custom_ui': 'weryfikacja_kondygnacji',
+            'description': 'Weryfikacja kondygnacji EGiB względem wysokości z LiDAR'
+        },
+        13: {
             'name': 'Linie zabudowy',
             'required_layers': ['linie_zabudowy'],
             'manual': True,
             'custom_ui': 'line_measurement',
             'description': 'Wyznaczanie linii zabudowy'
         },
-        13: {
+        14: {
             'name': 'Dane działki',
             'required_layers': [],
             'manual': True,
             'custom_ui': 'data_sheet_dialog',
             'description': 'Wypełnienie danych działki inwestora'
         },
-        14: {
+        15: {
             'name': 'Wyniki końcowe',
             'required_layers': [],
             'scripts': ['output_and_results_unified.py', 'generator_analiz_opisowych.py'],
@@ -4559,7 +4572,36 @@ class WZWorkflowDockWidget(QDockWidget):
             self.show_line_measurement_controls()
         elif custom_ui == 'data_sheet_dialog':
             self.show_data_sheet_dialog()
-    
+        elif custom_ui == 'weryfikacja_kondygnacji':
+            self.show_weryfikacja_kondygnacji_controls()
+
+    def show_weryfikacja_kondygnacji_controls(self):
+        """Krok 12: panel weryfikacji jest niemodalny — workflow czeka na „Zatwierdź”"""
+        start_btn = ModernButton("🏢 Uruchom weryfikację kondygnacji", "primary")
+        start_btn.clicked.connect(self.uruchom_weryfikacje_kondygnacji)
+        self.button_layout.addWidget(start_btn)
+
+        skip_btn = ModernButton("⏭️ Pomiń (bez zmian kondygnacji)", "secondary")
+        skip_btn.clicked.connect(self.step_completed)
+        self.button_layout.addWidget(skip_btn)
+
+    def uruchom_weryfikacje_kondygnacji(self):
+        script_path = os.path.join(SCRIPTS_PATH, 'weryfikacja_kondygnacji.py')
+        try:
+            init = dict(globals())
+            init['WZ_KOND_CALLBACK'] = self._on_kondygnacje_zatwierdzone
+            runpy.run_path(script_path, init_globals=init)
+            self.add_message(
+                "🏢 Panel weryfikacji otwarty — popraw wartości kond_*_inw "
+                "i kliknij „Zatwierdź” w panelu. QGIS pozostaje dostępny.", "info")
+        except Exception as e:
+            self.add_message(f"❌ Błąd weryfikacji kondygnacji: {e}", "error")
+
+    def _on_kondygnacje_zatwierdzone(self, raport):
+        self.add_message("✅ Kondygnacje zapisane, wskaźniki działek przeliczone", "success")
+        if self.current_step == 12:
+            self.step_completed()
+
     def show_execute_script_button(self, script_name):
         """Przycisk skryptu"""
         execute_btn = ModernButton(f"▶️ Wykonaj: {script_name}", "primary")

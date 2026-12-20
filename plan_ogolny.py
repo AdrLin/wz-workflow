@@ -5,13 +5,13 @@ plan_ogolny.py — obsluga planu ogolnego gminy (schemat APP 2.0) w WZ Workflow.
 
 Modul robi dwie rzeczy:
 
-1. ODCZYT (uzywany przez okno "Dane dzialki przedmiotowej", krok 13)
+1. ODCZYT (uzywany przez okno "Dane dzialki przedmiotowej", krok 14)
    Znajduje w projekcie warstwy planu ogolnego (StrefaPlanistyczna,
    ObszarUzupelnieniaZabudowy, ObszarZabudowySrodmiejskiej), przecina je
    z geometria terenu inwestycji i zwraca plaski slownik pol `pog_*`
    gotowy do zapisu w arkuszu `do_eksportu`.
 
-2. AUTOMAT WYBOROW (uzywany przez generator_analiz_opisowych.py, krok 14)
+2. AUTOMAT WYBOROW (uzywany przez generator_analiz_opisowych.py, krok 15)
    W nowym wzorze analizy (po uchwaleniu planu ogolnego) czesc zdan ma
    warianty rozdzielone znakiem "/" — np. "jest nie wieksza/jest wieksza".
    Funkcja `uzupelnij_wybory()` rozstrzyga te warianty:
@@ -23,7 +23,7 @@ Modul robi dwie rzeczy:
        domyslne.
 
 Modul celowo NIE importuje pandas ani docxtpl — ma dzialac takze wtedy,
-gdy krok 13 jest uruchamiany bez bibliotek naukowych.
+gdy krok 14 jest uruchamiany bez bibliotek naukowych.
 """
 
 import os

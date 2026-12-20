@@ -4,14 +4,14 @@ qgisMinimumVersion=3.0
 qgisMaximumVersion=4.99
 supportsQt6=True
 description=Comprehensive tool for Polish urban planning analysis (Building Permit Conditions - Warunki Zabudowy)
-version=2.2.13
+version=2.2.14
 author=Adrian Linkowski
 email=link.mapy@gmail.com
 
 about=Advanced QGIS plugin for automated urban planning analysis in Poland (Warunki Zabudowy - WZ).
 
     Features:
-    • 14-step automated workflow for building permit analysis
+    • 15-step automated workflow for building permit analysis
     • Deep-learning (CNN) roof-shape classification
     • Random Forest classification of biologically active surface (PBC) from LiDAR
     • LiDAR point cloud processing, robust on very large clouds
@@ -24,7 +24,7 @@ about=Advanced QGIS plugin for automated urban planning analysis in Poland (Waru
     ---
 
     Kompleksowe narzędzie do automatycznej analizy warunków zabudowy w Polsce.
-    Automatyzuje 14-stopniowy proces analizy urbanistycznej z wykorzystaniem uczenia maszynowego
+    Automatyzuje 15-stopniowy proces analizy urbanistycznej z wykorzystaniem uczenia maszynowego
     (klasyfikacja kształtu dachów siecią CNN, klasyfikacja powierzchni biologicznie czynnej
     lasem losowym na podstawie danych LiDAR).
     Modele ML (~218 MB) są pobierane automatycznie przy pierwszym uruchomieniu z GitHub Releases.
@@ -40,7 +40,11 @@ icon=icon.png
 
 experimental=False
 deprecated=False
-changelog=2.2.13
+changelog=2.2.14
+    - New step 12 "Weryfikacja kondygnacji": EGiB storey counts checked against LiDAR building height (basement / extra storey / too high / too low), non-modal panel with editable values, highlighted buildings; on approval storeys are written to budynki_parametry, derived building layers, the project copy and the source building layer, and plot indicators (S_POW_BRUTTO, S_POW_KOND, WIZ, WNIZ) are recalculated without re-running PBC
+    - Step 0 stores the source building layer and field mapping in the project (used by step 12)
+    - Following steps renumbered: building lines 13, parcel data 14, final results 15
+    2.2.13
     - Analysis generator: requested roof slope may be fractional (e.g. 4,5°) - previously int() stopped generation; whole numbers stay without decimals, fractions use a decimal comma
     2.2.12
     - Point cloud: VPC_OUTPUT_FORMAT value read from the pdal:filter definition at runtime (fixes "invalid parameter value" on QGIS 4)
